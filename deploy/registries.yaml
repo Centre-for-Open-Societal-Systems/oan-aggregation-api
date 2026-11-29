@@ -136,6 +136,11 @@ registries:
         name: Farm
         parent: FARMER
         fields: ["*"]
+      machineries_details:
+        table: MACHINERY
+        name: Machinery
+        parent: FARMER
+        fields: ["*"]
 
   LIVESTOCK_REGISTRY:
     name: Livestock Registry
