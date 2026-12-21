@@ -86,6 +86,59 @@ def test_staff_hit_must_carry_the_id_exactly():
     assert not only_own.staff_hit_identifies({"link_foundational_id": fid}, fid)
 
 
+def test_staff_hit_matches_configured_display_fields_exactly():
+    default_entry = _catalog().get(CODE)
+    fin = "123456789012"
+    fan = "2222444466668888"
+    # Default match_fields do not include fayda_fin or fayda_fan_id.
+    fin_hit = {
+        "foundational_id": None,
+        "link_foundational_id": None,
+        "display_fields": [
+            {"field_name": "farmer_id", "value": "FR-1", "order": 1},
+            {"field_name": "fayda_fin", "value": fin, "order": 2},
+        ],
+    }
+    assert not default_entry.staff_hit_identifies(fin_hit, fin)
+
+    fayda = _catalog(match_fields=["foundational_id", "link_foundational_id", "fayda_fin", "fayda_fan_id"]).get(CODE)
+    assert fayda.staff_hit_identifies(fin_hit, fin)
+    assert fayda.staff_hit_identifies(
+        {"display_fields": [{"field_name": "fayda_fan_id", "value": "FAN-" + fan, "order": 1}]}, fan)
+    # Top-level matching still works alongside display_fields matching.
+    assert fayda.staff_hit_identifies({"link_foundational_id": "FAN-" + fan, "display_fields": []}, fan)
+    # Exact match only; unconfigured display fields and substrings are rejected.
+    assert not fayda.staff_hit_identifies(
+        {"display_fields": [{"field_name": "fayda_fin", "value": fin + "9", "order": 1}]}, fin)
+    assert not fayda.staff_hit_identifies(
+        {"display_fields": [{"field_name": "farmer_id", "value": fin, "order": 1}]}, fin)
+    assert not fayda.staff_hit_identifies(
+        {"display_fields": [{"field_name": ["fayda_fin"], "value": fin, "order": 1}]}, fin)
+    assert not fayda.staff_hit_identifies({"display_fields": "not-a-list"}, fin)
+    assert not fayda.staff_hit_identifies({"display_fields": [None, "bad"]}, fin)
+
+
+def test_search_matches_fin_from_display_fields():
+    fin = "123456789012"
+    fin_hit = {
+        "internal_record_id": "ls-fin",
+        "functional_record_id": "LS/2",
+        "foundational_id": None,
+        "link_foundational_id": None,
+        "display_fields": [{"field_name": "fayda_fin", "value": fin, "order": 1}],
+    }
+    decoy = {
+        "internal_record_id": "ls-decoy",
+        "foundational_id": None,
+        "link_foundational_id": None,
+        "display_fields": [{"field_name": "fayda_fin", "value": fin + "0", "order": 1}],
+    }
+    entry = _catalog(match_fields=["foundational_id", "link_foundational_id", "fayda_fin", "fayda_fan_id"]).get(CODE)
+    found, complete = asyncio.run(_client([], hits=[fin_hit, decoy]).search(CODE, entry, fin))
+    assert complete
+    assert [f["hit"]["internal_record_id"] for f in found] == ["ls-fin"]
+
+
 # ── the staff-api calls ─────────────────────────────────────────────────────
 
 FID = "2222444466668888"
