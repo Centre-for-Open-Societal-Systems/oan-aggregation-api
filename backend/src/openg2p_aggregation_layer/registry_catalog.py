@@ -354,7 +354,8 @@ class StaffApi(_Strict):
     registers: List[str] = Field(min_length=1)
     # Fields of a search hit that must carry the foundational ID (after
     # search.match.strip_prefixes). The staff-api search is a substring match
-    # too, so a hit is kept only if one of these equals the ID exactly.
+    # too, so a hit is kept only if one of these equals the ID exactly — either
+    # as a top-level hit key or as a display_fields entry's field_name.
     match_fields: List[str] = Field(
         default_factory=lambda: ["foundational_id", "link_foundational_id"], min_length=1)
     # Tabs (tab_id) never offered to staff through this service. Every other
@@ -565,8 +566,20 @@ class RegistryEntry(_Strict):
         wanted = self.search.match.normalise(foundational_id)
         if not wanted or not isinstance(hit, dict) or self.staff_api is None:
             return False
-        return any(self.search.match.normalise(hit.get(key)) == wanted
-                   for key in self.staff_api.match_fields)
+        match_fields = set(self.staff_api.match_fields)
+        if any(self.search.match.normalise(hit.get(key)) == wanted
+               for key in match_fields):
+            return True
+        display_fields = hit.get("display_fields")
+        if not isinstance(display_fields, list):
+            return False
+        return any(
+            isinstance(item, dict)
+            and isinstance(item.get("field_name"), str)
+            and item["field_name"] in match_fields
+            and self.search.match.normalise(item.get("value")) == wanted
+            for item in display_fields
+        )
 
     def scope_for_table(self, mnemonic: str) -> Optional[str]:
         for scope, sdef in self.scopes.items():
