@@ -308,6 +308,20 @@ def strip_known_prefixes(value: Any, prefixes: Iterable[str]) -> str:
     return text
 
 
+class SubjectSearch(_Strict):
+    """How the beneficiary is searched and identified when the ID is not the
+    registry's default one (``search.id_type`` / ``search.match``), e.g. a
+    Farmer ID instead of the Fayda number."""
+
+    id_type: str = Field(min_length=1)
+    match: IdentifierMatch
+    # The staff search has no consent to name the ID's type: a value starting
+    # with this prefix (case-insensitive) is searched this way.
+    value_prefix: Optional[str] = Field(default=None, min_length=1)
+    # Replaces staff_api.match_fields for this type of ID.
+    match_fields: Optional[List[str]] = Field(default=None, min_length=1)
+
+
 class Search(_Strict):
     reg_type: str = Field(min_length=1)
     reg_record_type: str = Field(min_length=1)
@@ -316,6 +330,9 @@ class Search(_Strict):
     id_type: str = Field(min_length=1)
     match: IdentifierMatch
     page_size: Optional[int] = Field(default=None, ge=1, le=100)
+    # Keyed by the consent's subject_id.type (case-insensitive). A type not
+    # listed here uses id_type and match above.
+    by_subject_type: Dict[str, SubjectSearch] = Field(default_factory=dict)
 
 
 class StaffApiAuth(_Strict):
@@ -531,9 +548,10 @@ class RegistryEntry(_Strict):
         unused = sorted(set(self.registers) - used)
         if unused:
             raise ValueError("register(s) %s are not used by any scope" % ", ".join(unused))
-        if self.search.match.scope not in self.scopes:
-            raise ValueError("search.match.path '%s' must start with one of this registry's "
-                             "scopes (%s)" % (self.search.match.path, ", ".join(self.scopes)))
+        for match in [self.search.match] + [o.match for o in self.search.by_subject_type.values()]:
+            if match.scope not in self.scopes:
+                raise ValueError("search.match.path '%s' must start with one of this registry's "
+                                 "scopes (%s)" % (match.path, ", ".join(self.scopes)))
         for scope in self.scopes:
             self.root_register(scope)   # raises on a cycle
         return self
@@ -542,6 +560,30 @@ class RegistryEntry(_Strict):
         """The blocks to ask the registry for: what was granted, plus the block
         the identifier check reads (never released unless it was granted)."""
         return sorted(set(granted) | {self.search.match.scope})
+
+    def for_subject(self, subject_id_type: Optional[str]) -> "RegistryEntry":
+        """This entry as it searches for a subject of ``subject_id_type``."""
+        wanted = (subject_id_type or "").lower()
+        for name, override in self.search.by_subject_type.items():
+            if name.lower() == wanted:
+                return self._searching(override)
+        return self
+
+    def for_value(self, value: str) -> "RegistryEntry":
+        """As ``for_subject``, when only the ID itself is known (staff search)."""
+        text = (value or "").strip().upper()
+        for override in self.search.by_subject_type.values():
+            if override.value_prefix and text.startswith(override.value_prefix.upper()):
+                return self._searching(override)
+        return self
+
+    def _searching(self, override: SubjectSearch) -> "RegistryEntry":
+        update: Dict[str, Any] = {"search": self.search.model_copy(
+            update={"id_type": override.id_type, "match": override.match})}
+        if override.match_fields and self.staff_api is not None:
+            update["staff_api"] = self.staff_api.model_copy(
+                update={"match_fields": override.match_fields})
+        return self.model_copy(update=update)
 
     def search_value(self, foundational_id: str) -> str:
         """The value the registry is searched with. Without a strippable prefix

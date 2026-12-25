@@ -39,6 +39,11 @@
 #     type_key            default identifier_type; null skips the type check
 #     strip_prefixes      prefixes that do not change the number (e.g. "FAN-"),
 #                         removed from both sides and from the search value
+#   search.by_subject_type.<type>   how to search when the consent's subject_id.type
+#                         is <type> (case-insensitive), e.g. FARMER_ID: its own
+#                         id_type and match, match_fields for the staff search,
+#                         and value_prefix, by which the staff search (which has
+#                         no consent) recognises such an ID
 #   search.page_size      optional, overrides AGGREGATION_LAYER_AGGREGATOR_PAGE_SIZE
 #
 #   staff_api             optional: the registry's staff-api, for the staff search
@@ -103,6 +108,13 @@ registries:
       reg_type: Farmer
       reg_record_type: spdci-extensions-dci:FarmerRecord
       id_type: UIN
+      by_subject_type:
+        FARMER_ID:
+          id_type: FARMER_ID
+          value_prefix: FR-
+          match:
+            path: farmer_personal_details.member_identifier[]
+          match_fields: [functional_record_id]
       match:
         path: farmer_personal_details.member_identifier[]
         strip_prefixes: ["FAN-"]       # a Fayda FAN is the same number with or without it
@@ -158,6 +170,15 @@ registries:
       reg_type: Livestock
       reg_record_type: spdci-extensions-dci:LivestockRecord
       id_type: UIN
+      by_subject_type:
+        FARMER_ID:
+          id_type: FARMER_ID
+          value_prefix: FR-
+          match:
+            path: livestock_details.farmer_info
+            value_key: farmer_id
+            type_key: null
+          match_fields: [farmer_id]
       match:
         path: livestock_details.farmer_info.member_identifier[]
         strip_prefixes: ["FAN-"]       # a Fayda FAN is the same number with or without it
@@ -221,6 +242,15 @@ registries:
       reg_type: CropSown
       reg_record_type: spdci-extensions-dci:CropSownRecord
       id_type: UIN
+      by_subject_type:
+        FARMER_ID:
+          id_type: FARMER_ID
+          value_prefix: FR-
+          match:
+            path: crop_sown_details.farmer_info
+            value_key: farmer_id
+            type_key: null
+          match_fields: [farmer_id]
       match:
         path: crop_sown_details.farmer_info.member_identifier[]
         strip_prefixes: ["FAN-"]       # a Fayda FAN is the same number with or without it
