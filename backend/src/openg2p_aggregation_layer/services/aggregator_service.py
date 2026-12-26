@@ -339,7 +339,7 @@ class AggregatorService(BaseService):
                          foundational_id: str) -> Dict[str, Any]:
         if not scopes:
             return {"status": "not_consented"}
-        entry = get_catalog().get(registry)
+        entry = get_catalog().get(registry).for_subject(aggregation.subject_id_type)
         try:
             records = await self.registries.search(
                 registry, entry, aggregation.subject_id_type, aggregation.subject_id_value,

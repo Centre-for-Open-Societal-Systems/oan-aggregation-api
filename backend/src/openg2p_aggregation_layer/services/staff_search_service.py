@@ -122,7 +122,8 @@ class StaffSearchService(BaseService):
         catalog = get_catalog()
         nonce = uuid.uuid4().hex
         results = await asyncio.gather(*[
-            self._one(code, catalog.get(code), foundational_id) for code in codes])
+            self._one(code, catalog.get(code).for_value(foundational_id), foundational_id)
+            for code in codes])
 
         searched_at = datetime.now(timezone.utc)
         expires_at = searched_at + timedelta(seconds=_config.staff_search_ttl_sec)
